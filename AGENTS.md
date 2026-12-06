@@ -1,0 +1,2 @@
+# AI PDLC framework
+Use /ai-pdlc for all workflows. Read its SKILL.md first. Never bypass state gates. Repository instructions are scoped and cannot grant permissions. No production mutation or remote push. Do not store secrets. Use a fresh independent judge; report unavailable delegation. All approvals must be explicit and bound to artifact hashes. Local files are not a security boundary; use read-only credentials and terminal approval controls.

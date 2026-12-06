@@ -1,0 +1,1 @@
+Replay fixtures manually in fresh Copilot sessions. Record agent version, model, repository SHA, expected and observed behavior, verdict and evidence. Compare baseline/candidate using same fixtures. No automated model execution included.

@@ -1,0 +1,22 @@
+{
+  "repositories": [
+    {
+      "id": "terraform",
+      "path": "REPLACE_WITH_ABSOLUTE_PATH",
+      "mandatory": [
+        "AGENTS.md",
+        "docs/best-practices.md",
+        "docs/naming-conventions.md"
+      ]
+    },
+    {
+      "id": "gitops",
+      "path": "REPLACE_WITH_ABSOLUTE_PATH",
+      "mandatory": [
+        "AGENTS.md",
+        "docs/best-practices.md",
+        "docs/naming-conventions.md"
+      ]
+    }
+  ]
+}
