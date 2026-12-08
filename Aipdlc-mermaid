@@ -1,0 +1,48 @@
+
+flowchart TD
+    UI["Copilot Chat / User Interface<br/>/ai-pdlc"]
+
+    subgraph Runtime["Deterministic Orchestration Runtime"]
+        direction TB
+        Controller["Execution Controller<br/>Owns the complete execution loop"]
+
+        subgraph Engines["Core Engines"]
+            direction LR
+            WE["Workflow Engine"]
+            CE["Context Engine"]
+            ME["Memory Engine"]
+            PE["Policy Engine"]
+            VE["Validation Engine"]
+            RE["Recovery Engine"]
+        end
+
+        Controller <--> WE
+        Controller <--> CE
+        Controller <--> ME
+        Controller <--> PE
+        Controller <--> VE
+        Controller <--> RE
+    end
+
+    Adapter["Agent Invocation Adapter<br/>Supported SDK / CLI / API"]
+
+    subgraph Agents["Probabilistic Reasoning Plane"]
+        direction TB
+        SA["Specialist Agents & Skills<br/>Replaceable reasoning components"]
+    end
+
+    UI <--> Controller
+    Controller <-->|Validated Contracts| Adapter
+    Adapter <-->|Task Input / Structured Output| SA
+
+    classDef interface fill:#e2e8f0,stroke:#64748b,color:#1e293b
+    classDef deterministic fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef context fill:#ccfbf1,stroke:#0d9488,color:#134e4a
+    classDef adapter fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef agent fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+
+    class UI interface
+    class Controller,WE,PE,VE,RE deterministic
+    class CE,ME context
+    class Adapter adapter
+    class SA agent
