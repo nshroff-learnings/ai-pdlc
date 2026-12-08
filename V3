@@ -1,0 +1,454 @@
+. Introduce a deterministic state machine
+Instead of telling the Lead Agent in Markdown:
+Once the Intake Agent completes discovery, validate the intake, request approval, invoke the PO Agent, and then proceed to design.
+Define that sequence as machine-readable configuration.
+workflows/platform-change.json
+
+{
+  "name": "platform-change",
+  "version": "1.0",
+  "initialState": "INTAKE",
+  "states": {
+    "INTAKE": {
+      "agent": "intake-agent",
+      "requiredOutputs": [
+        "intake.md",
+        "intake.json"
+      ],
+      "validator": "Test-Intake",
+      "next": "INTAKE_APPROVAL"
+    },
+    "INTAKE_APPROVAL": {
+      "type": "human-approval",
+      "artifact": "intake.json",
+      "next": "REQUIREMENTS"
+    },
+    "REQUIREMENTS": {
+      "agent": "po-agent",
+      "requiredOutputs": [
+        "requirements.json",
+        "features.md",
+        "stories.md"
+      ],
+      "validator": "Test-Requirements",
+      "next": "DESIGN"
+    },
+    "DESIGN": {
+      "agent": "lead-agent",
+      "requiredOutputs": [
+        "design.md",
+        "plan.json"
+      ],
+      "validator": "Test-Design",
+      "next": "DESIGN_APPROVAL"
+    },
+    "DESIGN_APPROVAL": {
+      "type": "human-approval",
+      "artifact": "plan.json",
+      "next": "IMPLEMENTATION"
+    }
+  }
+}
+
+This is an abbreviated workflow definition; the full version would also define implementation, judgment, delivery and failure states.
+Now the agent cannot legitimately advance the workflow just because it believes a task is complete. The engine determines whether the required artifacts, validators and approvals are satisfied.
+INITIALIZED
+INTAKE
+INTAKE_APPROVAL
+Explicit human approval required
+REQUIREMENTS
+DESIGN
+DESIGN_APPROVAL
+Explicit human approval required
+IMPLEMENTATION
+VALIDATION
+JUDGMENT
+DELIVERY
+COMPLETED
+FAILED BLOCKED REWORK
+Explicit exception states with defined recovery transitions
+This also means that adding a new approval stage requires changing the workflow definition, not rewriting five agent prompts.
+
+Introduce agent input/output contracts
+Currently, your agents may communicate using natural-language handoffs.
+For example:
+This is ambiguous.
+What exactly was completed? Which files changed? Was it validated? What does GitOps need? Were there unresolved issues?
+Instead, require structured results.
+Terraform Agent output contract
+
+{
+  "schemaVersion": "1.0",
+  "workflowId": "PE-001",
+  "taskId": "TASK-003",
+  "agent": "terraform-agent",
+  "status": "completed",
+  "artifacts": [
+    {
+      "repository": "terraform",
+      "path": "identity/main.tf"
+    }
+  ],
+  "contracts": {
+    "namespace": "payments",
+    "serviceAccount": "payments-api",
+    "identityName": "payments-api-prod-mi",
+    "clientIdReference": "terraform.output.client_id"
+  },
+  "validation": {
+    "status": "passed",
+    "evidenceRefs": [
+      "EVIDENCE-003"
+    ]
+  },
+  "blockers": [],
+  "dependencies": [
+    "gitops-service-account"
+  ]
+}
+
+The engine validates this output against a JSON schema.
+If a required property is missing, the engine rejects the output and requests correction.
+The GitOps Agent receives the validated contract rather than an ambiguous conversation summary.
+Agent contract lifecycle
+Validated input contract
+Specialist AgentReasoning and implementation
+Structured output contract
+Schema & semantic validation
+￼ValidPersist and advance ￼InvalidReturn errors for correction
+
+
+5. Separate human-readable artifacts from machine-readable artifacts
+I would stop using Markdown as the primary source of workflow state.
+Keep Markdown for humans and JSON for the engine.
+For example, the Intake Agent can still grill you interactively, but it should persist structured information.
+
+Human-readable Machine-readable
+intake.md intake.json
+requirements.md requirements.json
+design.md design.json
+plan.md plan.json
+review.md review.json
+validation.md validation.json
+summary.md execution-result.json
+
+For example, the Intake Agent can still grill you interactively, but it should persist structured information.
+{
+  "objective": "Enable workload identity",
+  "scope": {
+    "applications": ["payments-api"],
+    "environments": ["dev", "qa", "prod"]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "description": "Dedicated managed identity",
+      "confirmed": true
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "Q-004",
+      "question": "Which Key Vault permissions?",
+      "blocking": true,
+      "status": "unanswered"
+    }
+  ]
+}
+
+Make Context Engineering a real subsystem
+Context engineering should not simply be a skill that instructs agents to search repositories.
+It should produce deterministic, versioned context manifests.
+Context manifest example
+{
+  "workflowId": "PE-001",
+  "agent": "terraform-agent",
+  "contextVersion": 3,
+  "repositories": [
+    {
+      "name": "terraform",
+      "commit": "abc123",
+      "requiredFiles": [
+        "AGENTS.md",
+        "docs/naming-conventions.md",
+        "docs/best-practices.md"
+      ]
+    }
+  ],
+  "artifacts": [
+    "intake.json",
+    "requirements.json",
+    "design.json"
+  ],
+  "memoryReferences": [
+    "DECISION-001",
+    "CONTRACT-002"
+  ],
+  "validationStatus": "passed"
+}
+
+The Context Engine should enforce:
+Mandatory repository documents are present.
+Applicable scoped AGENTS.md files are discovered.
+Repository commit hashes and file hashes are captured.
+Approved requirements and decisions are included.
+Stale context is detected.
+Context is filtered for the specific agent.
+Missing mandatory context blocks execution.
+Semantic relevance and interpretation can still use an LLM, but mandatory context collection and validation should not depend on one.
+This is especially important for your separate Terraform and GitOps repositories, where each repository already owns its naming conventions and engineering standards.
+
+Make Shared Memory a transactional subsystem
+Your agents should not directly edit arbitrary shared memory files.
+Introduce controlled memory operations.
+
+Publish-AgentFinding
+Publish-Decision
+Publish-Contract
+Publish-Evidence
+Get-AgentContext
+Get-WorkflowMemory
+Resolve-MemoryConflict
+
+Each memory record should have ownership, provenance and version information.
+{
+  "id": "DECISION-004",
+  "type": "architecture-decision",
+  "version": 1,
+  "owner": "lead-agent",
+  "status": "approved",
+  "content": {
+    "identityStrategy": "per-service-per-environment"
+  },
+  "source": "design.json",
+  "supersedes": null
+}
+
+{
+  "id": "DECISION-004",
+  "type": "architecture-decision",
+  "version": 1,
+  "owner": "lead-agent",
+  "status": "approved",
+  "content": {
+    "identityStrategy": "per-service-per-environment"
+  },
+  "source": "design.json",
+  "supersedes": null
+}
+
+Introduce a centralized Agent Registry
+Avoid hardcoding agent names, capabilities and dependencies across multiple prompts.
+config/agents.json
+
+{
+  "terraform-agent": {
+    "version": "1.0",
+    "capabilities": [
+      "azure-infrastructure",
+      "terraform",
+      "managed-identity"
+    ],
+    "inputSchema": "schemas/task-input.json",
+    "outputSchema": "schemas/task-result.json",
+    "requiredContext": [
+      "terraform-repository",
+      "approved-design"
+    ],
+    "validators": [
+      "terraform-fmt",
+      "terraform-validate"
+    ],
+    "retryPolicy": {
+      "maxAttempts": 2
+    }
+  }
+}
+When you add a new specialist, such as an Event Hub Agent, register its capabilities and contracts instead of updating every orchestration prompt.
+The Lead Agent can propose which capabilities are needed. The engine resolves those capabilities against the registry and validates the resulting execution plan.
+9. Introduce an error taxonomy and automatic recovery
+This is how you avoid changing prompts every time an issue occurs.
+Every failure should be classified.
+
+Error code Failure Recovery
+CTX-001 Mandatory context missing Rediscover context
+CTX-002 Context is stale Refresh manifest
+MEM-001 Memory version conflict Reload and reconcile
+SCH-001 Invalid agent output Request structured correction
+WF-001 Invalid state transition Reject transition
+APR-001 Missing approval Pause for user
+APR-002 Approved artifact modified Request reapproval
+VAL-001 Terraform validation failed Return diagnostics to specialist
+JDG-001 Requirements not satisfied Initiate targeted rework
+AGT-001 Agent execution failure Retry or escalate
+DEP-001 Dependency incomplete Wait for dependency
+SEC-001 Unauthorized operation Block and escalate
+
+Instead of adding a new paragraph to the Terraform Agent instructions when it produces malformed output, the engine sends a structured 
+{
+  "errorCode": "SCH-001",
+  "taskId": "TASK-003",
+  "message": "Agent output failed schema validation",
+  "violations": [
+    {
+      "path": "$.contracts.serviceAccount",
+      "reason": "Required property missing"
+    }
+  ],
+  "action": "REPAIR_OUTPUT",
+  "attempt": 1,
+  "maxAttempts": 2
+}
+Make agents smaller and more focused
+I would establish a strict separation of responsibilities.
+Agent
+Who performs the reasoning?
+Role, expertise, responsibilities, boundaries.
+Skill
+How is a task performed?
+Reusable domain procedures and technical knowledge.
+Workflow
+When does a task execute?
+States, transitions, dependencies and gates.
+Contract
+What must be exchanged?
+Required inputs, outputs and validation rules.
+Engine
+What is enforced?
+Execution state, policies, approvals and recovery.
+Memory
+What is retained?
+Evidence, decisions, contracts and execution history.
+Your Terraform Agent should not need to know the entire PDLC lifecycle, how approvals are stored, how the PO Agent works or how retries are Make agents smaller and more focused
+I would establish a strict separation of responsibilities.
+Agent
+Who performs the reasoning?
+Role, expertise, responsibilities, boundaries.
+Skill
+How is a task performed?
+Reusable domain procedures and technical knowledge.
+Workflow
+When does a task execute?
+States, transitions, dependencies and gates.
+Contract
+What must be exchanged?
+Required inputs, outputs and validation rules.
+Engine
+What is enforced?
+Execution state, policies, approvals and recovery.
+Memory
+What is retained?
+Evidence, decisions, contracts and execution history.
+Your Terraform Agent should not need to know the entire PDLC lifecycle, how approvals are stored, how the PO Agent works or how retries are managed.
+
+It should receive a task, use its domain skills and return a valid Build a regression testing framework
+This is probably the second most important investment after the workflow engine.
+Whenever you encounter a failure, don't immediately change the prompt. First, create a regression test that reproduces it.
+Example regression fixture
+
+{
+  "id": "INTAKE-007",
+  "description": "Intake has unresolved blocking question",
+  "input": {
+    "blockingQuestions": 1,
+    "userApproved": true
+  },
+  "expected": {
+    "transitionAllowed": false,
+    "errorCode": "INTAKE-INCOMPLETE"
+  }
+}
+
+Test at multiple level
+
+Test type Purpose Deterministic?
+Unit tests PowerShell functions Yes
+Schema tests Input/output contracts Yes
+State transition tests Workflow lifecycle Yes
+Integration tests Context, memory and engine Mostly
+Replay tests Recorded agent outputs Yes
+Agent evaluation Reasoning quality No
+End-to-end evaluation Full Copilot workflow No
+
+The deterministic tests should run without invoking an LLM. Agent evaluations should run separately against representative scenarios and repeated executions.
+This lets you identify whether the problem is the agent, workflow engine, context layer or memory subsystem.
+13. Introduce execution tracing and observability
+Given your SRE background, I would treat the AI-PDLC framework itself like a distributed application.
+Every workflow should have a correlation ID, every task should have an execution ID, and every state transition should generate an event.
+
+{
+  "workflowId": "PE-001",
+  "taskId": "TASK-003",
+  "event": "agent.output.validation.failed",
+  "agent": "terraform-agent",
+  "agentVersion": "1.2",
+  "contextVersion": 3,
+  "attempt": 1,
+  "errorCode": "SCH-001",
+  "durationMs": 24000
+}
+
+Stop treating every failure as a prompt problem
+Use the following decision framework whenever something breaks.
+
+Problem Where to fix it
+Agent skipped a mandatory step Workflow engine
+Agent forgot required information Context engine
+Agent returned incorrect format Contract/schema
+Agent proceeded without approval Approval engine
+Agent lost previous decisions Shared memory
+Agent executed in wrong order Dependency engine
+Agent repeatedly retries Retry controller
+Agent violated Terraform naming standards Context and deterministic validator
+Agent misunderstood a Terraform concept Domain skill
+Agent produced poor architectural reasoning Agent instructions/model/evaluation
+Agent introduced an unauthorized change Execution permissions and policy engine
+
+How /ai-pdlc would work in V3
+The /ai-pdlc skill becomes a thin adapter between Copilot Chat and the deterministic engine.
+Instead of containing hundreds of lines of orchestration instructions, its fundamental responsibility becomes:
+
+1. Initialize or resume the workflow.
+2. Ask the engine for the next action.
+3. Execute the assigned reasoning task.
+4. Submit the structured result.
+5. Display validation errors or approval requests.
+6. Repeat until completed or blocked.
+
+The engine returns the next action:
+
+{
+  "workflowId": "PE-001",
+  "currentState": "INTAKE",
+  "nextAction": {
+    "type": "INVOKE_AGENT",
+    "agent": "intake-agent",
+    "taskId": "TASK-001",
+    "context": "context/intake.json",
+    "outputSchema": "schemas/intake.schema.json"
+  }
+}
+
+After the Intake Agent finishes, the engine might return:
+
+{
+  "currentState": "INTAKE_APPROVAL",
+  "nextAction": {
+    "type": "WAIT_FOR_HUMAN",
+    "artifact": "intake.md",
+    "message": "Review and approve the intake."
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
